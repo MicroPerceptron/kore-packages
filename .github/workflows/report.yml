@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   report:
-    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success'
+    if: github.ref == 'refs/heads/main' && vars.KORE_PACKAGE_REPORTS_READY == 'true' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success'
     permissions:
       contents: read
       actions: read
@@ -22,13 +22,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with: {persist-credentials: false}
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with: {ref: published, path: state, persist-credentials: false}
       - run: mkdir -p "$RUNNER_TEMP/made"
       - name: The change, as data
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           repository: ${{ github.event.workflow_run.head_repository.full_name }}
           ref: ${{ github.event.workflow_run.head_sha }}
@@ -38,7 +38,7 @@ jobs:
         uses: ./.github/actions/kore
         with:
           token: ${{ secrets.KORE_READ_TOKEN }}
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ github.token }}

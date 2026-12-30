@@ -27,17 +27,17 @@ jobs:
     outputs:
       blake3: ${{ steps.pack.outputs.blake3 }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with: {persist-credentials: false}
       - id: kore
         uses: ./.github/actions/kore
         with:
           token: ${{ secrets.KORE_READ_TOKEN }}
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: source-${{ inputs.name }}
           path: ${{ runner.temp }}/source
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: built-${{ inputs.name }}
           path: ${{ runner.temp }}/built
@@ -53,7 +53,7 @@ jobs:
           blake3="$($RELEASE pack --repository . --name "$NAME" --source "$RUNNER_TEMP/source/source.tar" \
             --sha256 "$SOURCE" --built "$RUNNER_TEMP/built" --out "$RUNNER_TEMP/packed")"
           echo "blake3=$blake3" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: packed-${{ inputs.name }}
           path: ${{ runner.temp }}/packed
@@ -70,14 +70,14 @@ jobs:
     outputs:
       tried: ${{ steps.tried.outputs.tried }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with: {persist-credentials: false}
       - id: kore
         uses: ./.github/actions/kore
         with:
           token: ${{ secrets.KORE_READ_TOKEN }}
           image: 'true'
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: packed-${{ inputs.name }}
           path: ${{ runner.temp }}/packed
@@ -91,21 +91,54 @@ jobs:
           # Emulated where there is none, and slower.
           if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; fi
           cd kore
-          make --no-print-directory try-x86 PREBUILT=1 PKG="$(echo "$RUNNER_TEMP"/packed/*.pkg)"
+          # The private boot/build transcript must not become a public log.
+          if make --no-print-directory try-x86 PREBUILT=1 PKG="$(echo "$RUNNER_TEMP"/packed/*.pkg)" > "$RUNNER_TEMP/trial-console.log" 2>&1; then
+            echo 'Kore trial completed.'
+          else
+            status=$?
+            echo "Kore trial failed (exit $status); see its structured receipt."
+            exit "$status"
+          fi
       - id: tried
         if: always()
         run: |
           if [ -f kore/target/try/tried.json ]; then
             echo "tried=$(sha256sum < kore/target/try/tried.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           fi
-      - if: always()
-        uses: actions/upload-artifact@v6
+      - name: Stage public trial receipt
+        id: stage_trial
+        if: always()
+        env:
+          DIAGNOSTICS: ${{ vars.KORE_PUBLIC_TRIAL_DIAGNOSTICS }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/public-trial"
+          mkdir -p "$out/try"
+          if [ -f kore/target/try/tried.json ]; then
+            test ! -L kore/target/try/tried.json
+            cp kore/target/try/tried.json "$out/try/tried.json"
+          fi
+          if [ "$DIAGNOSTICS" = true ]; then
+            if [ -d kore/target/try/screens ]; then
+              test ! -L kore/target/try/screens
+              test -z "$(find kore/target/try/screens -type l)"
+              cp -R kore/target/try/screens "$out/try/"
+            fi
+            if [ -f kore/target/keytest-x86.log ]; then
+              test ! -L kore/target/keytest-x86.log
+              cp kore/target/keytest-x86.log "$out/"
+            fi
+            if [ -f "$RUNNER_TEMP/trial-console.log" ]; then
+              test ! -L "$RUNNER_TEMP/trial-console.log"
+              cp "$RUNNER_TEMP/trial-console.log" "$out/"
+            fi
+          fi
+          test -z "$(find "$out" -type l)"
+      - if: always() && steps.stage_trial.outcome == 'success'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: tried-${{ inputs.name }}
-          path: |
-            kore/target/try/tried.json
-            kore/target/try/screens
-            kore/target/keytest-x86.log
+          path: ${{ runner.temp }}/public-trial/
           retention-days: 30
 
   report:
@@ -114,24 +147,24 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with: {persist-credentials: false}
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with: {ref: published, path: state, persist-credentials: false}
       - id: kore
         uses: ./.github/actions/kore
         with:
           token: ${{ secrets.KORE_READ_TOKEN }}
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: source-${{ inputs.name }}
           path: ${{ runner.temp }}/source
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: packed-${{ inputs.name }}
           path: ${{ runner.temp }}/packed
       - continue-on-error: true
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: tried-${{ inputs.name }}
           path: ${{ runner.temp }}/tried
@@ -141,6 +174,7 @@ jobs:
           SOURCE: ${{ needs.build.outputs.source }}
           BLAKE3: ${{ needs.pack.outputs.blake3 }}
           TRIED: ${{ needs.try.outputs.tried }}
+          DIAGNOSTICS: ${{ vars.KORE_PUBLIC_TRIAL_DIAGNOSTICS }}
           RELEASE: ${{ steps.kore.outputs.release }}
         run: |
           set -euo pipefail
@@ -151,6 +185,9 @@ jobs:
           $RELEASE report --repository . --name "$NAME" --source "$RUNNER_TEMP/source/source.tar" \
             --package "$RUNNER_TEMP"/packed/*.pkg --blake3 "$BLAKE3" --index state/index \
             --last "$RUNNER_TEMP/last.pkg" --tried "$RUNNER_TEMP/tried/try/tried.json" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$DIAGNOSTICS" != true ]; then
+            printf '\nRaw trial screenshots and serial logs were not uploaded; the structured receipt alone is available.\n' >> "$GITHUB_STEP_SUMMARY"
+          fi
 
   sign:
     needs: [build, pack, report]
@@ -163,17 +200,17 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with: {persist-credentials: false}
       - id: kore
         uses: ./.github/actions/kore
         with:
           token: ${{ secrets.KORE_READ_TOKEN }}
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: built-${{ inputs.name }}
           path: ${{ runner.temp }}/built
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: packed-${{ inputs.name }}
           path: ${{ runner.temp }}/packed
@@ -193,7 +230,7 @@ jobs:
           echo "$BUILT  $RUNNER_TEMP/built/built.json" | sha256sum --check
           $RELEASE sign --repository . --name "$NAME" --built "$RUNNER_TEMP/built" --package "$RUNNER_TEMP"/packed/*.pkg \
             --blake3 "$BLAKE3" --chain keys/applications.chain --signer "aws:$KEY" --pinned --out "$RUNNER_TEMP/signed"
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: signed-${{ inputs.name }}
           path: ${{ runner.temp }}/signed

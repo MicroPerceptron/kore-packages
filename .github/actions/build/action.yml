@@ -20,7 +20,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - uses: actions/download-artifact@v7
+    - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
       with:
         name: source-${{ inputs.name }}
         path: ${{ runner.temp }}/source
@@ -38,7 +38,7 @@ runs:
         sudo python3 tools/pkg_build.py build --recipe "packages/$NAME/package.toml" --toolchain "$RUNNER_TEMP/toolchain" \
           --source "$RUNNER_TEMP/source/source.tar" --sha256 "$SOURCE" --as "$KIND" --out "$RUNNER_TEMP/$KIND"
         echo "built=$(sha256sum < "$RUNNER_TEMP/$KIND/built.json" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-    - uses: actions/upload-artifact@v6
+    - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
       with:
         name: ${{ inputs.as }}-${{ inputs.name }}
         path: ${{ runner.temp }}/${{ inputs.as }}

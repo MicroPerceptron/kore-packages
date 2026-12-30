@@ -11,12 +11,13 @@ permissions:
 
 jobs:
   downloads:
+    if: github.ref == 'refs/heads/main' && vars.KORE_PACKAGE_RELEASE_READY == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with: {persist-credentials: false}
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with: {ref: published, path: state, persist-credentials: false}
       - id: kore
         uses: ./.github/actions/kore
@@ -30,6 +31,7 @@ jobs:
   # What the keys signed against what was published. The key service's log has
   # the time of each signature and not what was signed.
   audit:
+    if: github.ref == 'refs/heads/main' && vars.KORE_PACKAGE_RELEASE_READY == 'true'
     environment: audit
     permissions:
       contents: read
@@ -37,9 +39,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with: {persist-credentials: false}
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with: {ref: published, path: state, persist-credentials: false}
       - id: kore
         uses: ./.github/actions/kore

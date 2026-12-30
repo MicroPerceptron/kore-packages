@@ -24,7 +24,7 @@ jobs:
     outputs:
       source: ${{ steps.fetch.outputs.source }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with: {persist-credentials: false}
       - id: fetch
         env:
@@ -36,7 +36,7 @@ jobs:
           source="$(python3 tools/pkg_build.py fetch --recipe "packages/$NAME/package.toml" \
             --toolchain "$RUNNER_TEMP/toolchain" --out "$RUNNER_TEMP/source.tar")"
           echo "source=$source" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: source-${{ inputs.name }}
           path: ${{ runner.temp }}/source.tar
@@ -50,7 +50,7 @@ jobs:
     outputs:
       built: ${{ steps.build.outputs.built }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with: {persist-credentials: false}
       - id: build
         uses: ./.github/actions/build
@@ -67,7 +67,7 @@ jobs:
     outputs:
       built: ${{ steps.build.outputs.built }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with: {persist-credentials: false}
       - id: build
         uses: ./.github/actions/build
@@ -84,13 +84,13 @@ jobs:
     outputs:
       built: ${{ steps.compare.outputs.built }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with: {persist-credentials: false}
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: first-${{ inputs.name }}
           path: ${{ runner.temp }}/first
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: second-${{ inputs.name }}
           path: ${{ runner.temp }}/second
@@ -103,7 +103,7 @@ jobs:
           printf '%s  %s\n' "$FIRST" "$RUNNER_TEMP/first/built.json" "$SECOND" "$RUNNER_TEMP/second/built.json" | sha256sum --check
           python3 tools/pkg_build.py compare "$RUNNER_TEMP/first" "$RUNNER_TEMP/second" --out "$RUNNER_TEMP/built"
           echo "built=$(sha256sum < "$RUNNER_TEMP/built/built.json" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: built-${{ inputs.name }}
           path: ${{ runner.temp }}/built

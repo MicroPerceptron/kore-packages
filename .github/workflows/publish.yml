@@ -27,17 +27,17 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with: {persist-credentials: false}
       # The only checkout that can push, and only to this branch's rule.
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with: {ref: published, path: state}
       - id: kore
         uses: ./.github/actions/kore
         with:
           token: ${{ secrets.KORE_READ_TOKEN }}
       - if: inputs.built
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           pattern: signed-*
           path: ${{ runner.temp }}/signed
