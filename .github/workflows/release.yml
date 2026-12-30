@@ -18,6 +18,7 @@ jobs:
   # Recalls, mirrors and new keys go out at once. They wait for no build and no
   # approval of a package.
   list:
+    if: github.ref == 'refs/heads/main' && vars.KORE_PACKAGE_RELEASE_READY == 'true'
     uses: ./.github/workflows/publish.yml
     permissions:
       contents: write
@@ -29,23 +30,23 @@ jobs:
 
   plan:
     needs: list
-    if: ${{ !cancelled() }}
+    if: ${{ github.ref == 'refs/heads/main' && vars.KORE_PACKAGE_RELEASE_READY == 'true' && !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
       build: ${{ steps.plan.outputs.build }}
       signed: ${{ steps.plan.outputs.signed }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with: {persist-credentials: false}
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with: {ref: published, path: state, persist-credentials: false}
       - id: plan
         run: python3 tools/pkg_build.py plan . --index state/index >> "$GITHUB_OUTPUT"
 
   package:
     needs: plan
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.build != '[]' }}
+    if: ${{ github.ref == 'refs/heads/main' && vars.KORE_PACKAGE_RELEASE_READY == 'true' && !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.build != '[]' }}
     strategy:
       fail-fast: false
       matrix:
@@ -67,7 +68,7 @@ jobs:
   # Those that were signed. One that was refused holds back no other.
   publish:
     needs: [plan, package]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.plan.outputs.build != '[]' || needs.plan.outputs.signed != '[]') }}
+    if: ${{ github.ref == 'refs/heads/main' && vars.KORE_PACKAGE_RELEASE_READY == 'true' && !cancelled() && needs.plan.result == 'success' && (needs.plan.outputs.build != '[]' || needs.plan.outputs.signed != '[]') }}
     uses: ./.github/workflows/publish.yml
     permissions:
       contents: write

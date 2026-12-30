@@ -18,15 +18,17 @@ jobs:
     outputs:
       build: ${{ steps.plan.outputs.build }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with: {persist-credentials: false}
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           path: before
           persist-credentials: false
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with: {ref: published, path: state, persist-credentials: false}
+      - name: Check tracked workflow references
+        run: python3 tools/check_workflows.py
       - id: plan
         run: python3 tools/pkg_build.py plan . --index state/index --before before >> "$GITHUB_OUTPUT"
 

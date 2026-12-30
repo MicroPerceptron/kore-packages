@@ -25,7 +25,7 @@ runs:
         said="$(grep -E '^(commit=[0-9a-f]{40}|release=[0-9A-Za-z._-]+|(tools|image)=[0-9a-f]{64})$' kore.env)"
         test "$(cut -d= -f1 <<< "$said" | sort | xargs)" = 'commit image release tools'
         echo "$said" >> "$GITHUB_OUTPUT"
-    - uses: actions/checkout@v5
+    - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       with:
         repository: MicroPerceptron/kore
         ref: ${{ steps.pin.outputs.commit }}
