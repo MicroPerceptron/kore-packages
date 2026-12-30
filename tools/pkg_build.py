@@ -46,6 +46,7 @@ the same for everyone.
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 import contextlib
 from dataclasses import dataclass, field
 import hashlib
@@ -447,6 +448,12 @@ def tree(repository: Path, commit: str, environment: dict[str, str]):
             raise BuildError(f"the source holds a submodule at `{path}`: a package's source is one repository and "
                              "the crates it names")
         rows.append((path, mode, object_id))
+    # A tree can also name one path twice. A link and a folder of one name
+    # would put the folder's files wherever the link leads.
+    names = [path for path, _, _ in rows]
+    folders = {str(above) for path in names for above in PurePosixPath(path).parents}
+    if twice := sorted(path for path, times in Counter(names).items() if times > 1 or path in folders):
+        raise BuildError(f"the source is no tree: `{twice[0]}` is there twice")
     with subprocess.Popen(["git", "-C", str(repository), "cat-file", "--batch"], stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE, env=environment) as held:
         for path, mode, object_id in rows:
@@ -467,7 +474,8 @@ def tree(repository: Path, commit: str, environment: dict[str, str]):
 
 
 def link_target(path: str, data: bytes) -> str:
-    """Where the link at `path` leads, if that is within the source."""
+    """Where the link at `path` says it leads, if that is within the source.
+    One that goes by way of another can lead elsewhere: `place_links` looks."""
     try:
         to = data.decode()
     except UnicodeDecodeError:
@@ -476,6 +484,20 @@ def link_target(path: str, data: bytes) -> str:
     if not to or to.startswith("/") or not to.isprintable() or landed.split("/")[0] == "..":
         raise BuildError(f"the source's link `{path}` leads out of it")
     return to
+
+
+def place_links(source: Path, links: dict[str, str]) -> None:
+    """Make each link of `links` in `source`, and refuse one that leads out of
+    it by way of another. Every file is there already, so none is written
+    through a link."""
+    for path, to in links.items():
+        placed = source / path
+        placed.parent.mkdir(parents=True, exist_ok=True)
+        placed.symlink_to(to)
+    top = os.path.realpath(source)
+    for path in links:
+        if not Path(os.path.realpath(source / path)).is_relative_to(top):
+            raise BuildError(f"the source's link `{path}` leads out of it")
 
 
 def cargo(toolchain: Path) -> str:
@@ -548,16 +570,17 @@ def fetch(recipe: Recipe, toolchain: Path, out: Path) -> str:
                                               "directory": recipe.directory, "builder": recipe.builder,
                                               "toolchain": builder.toolchain, "made": made},
                                              sort_keys=True).encode())
+                links = {}
                 for path, executable, link, data in tree(repository, recipe.commit, environment):
-                    placed = source / path
-                    placed.parent.mkdir(parents=True, exist_ok=True)
                     if link:
-                        to = link_target(path, data)
-                        placed.symlink_to(to)
-                        tar.link(f"source/{path}", to)
+                        links[path] = link_target(path, data)
+                        tar.link(f"source/{path}", links[path])
                     else:
+                        placed = source / path
+                        placed.parent.mkdir(parents=True, exist_ok=True)
                         placed.write_bytes(data)
                         tar.file(f"source/{path}", data, executable)
+                place_links(source, links)
                 tar.file(CARGO_CONFIG, crates(recipe, toolchain, source, vendor, home, environment))
                 for path in sorted(path for path in vendor.rglob("*") if not path.is_dir()):
                     name = f"vendor/{path.relative_to(vendor).as_posix()}"
