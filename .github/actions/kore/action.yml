@@ -1,0 +1,58 @@
+name: Kore's tools
+description: >-
+  The commit of Kore that `kore.env` names, in `kore/`, with its three host
+  tools and, if asked, the image a package is tried on. The token reads Kore
+  and is in no step after this one.
+inputs:
+  token:
+    description: Reads MicroPerceptron/kore, and nothing else
+    required: true
+  image:
+    description: Bring the try's image too
+    default: 'false'
+outputs:
+  release:
+    description: How to run tools/pkg_release.py
+    value: ${{ steps.tools.outputs.release }}
+runs:
+  using: composite
+  steps:
+    - id: pin
+      shell: bash
+      # All four, each once. A checkout with no commit named takes the newest.
+      run: |
+        set -euo pipefail
+        said="$(grep -E '^(commit=[0-9a-f]{40}|release=[0-9A-Za-z._-]+|(tools|image)=[0-9a-f]{64})$' kore.env)"
+        test "$(cut -d= -f1 <<< "$said" | sort | xargs)" = 'commit image release tools'
+        echo "$said" >> "$GITHUB_OUTPUT"
+    - uses: actions/checkout@v5
+      with:
+        repository: MicroPerceptron/kore
+        ref: ${{ steps.pin.outputs.commit }}
+        path: kore
+        token: ${{ inputs.token }}
+        persist-credentials: false
+    - id: tools
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        RELEASE: ${{ steps.pin.outputs.release }}
+        TOOLS: ${{ steps.pin.outputs.tools }}
+        IMAGE: ${{ inputs.image == 'true' && steps.pin.outputs.image || '' }}
+      run: |
+        set -euo pipefail
+        gh release download "$RELEASE" --repo MicroPerceptron/kore --pattern pkg-tools.tar --dir "$RUNNER_TEMP"
+        echo "$TOOLS  $RUNNER_TEMP/pkg-tools.tar" | sha256sum --check
+        mkdir -p kore/target/debug
+        tar -xf "$RUNNER_TEMP/pkg-tools.tar" -C kore/target/debug
+        if [ -n "$IMAGE" ]; then
+          gh release download "$RELEASE" --repo MicroPerceptron/kore --pattern try.tar --dir "$RUNNER_TEMP"
+          echo "$IMAGE  $RUNNER_TEMP/try.tar" | sha256sum --check
+          mkdir -p kore/target/try
+          tar -xf "$RUNNER_TEMP/try.tar" -C kore/target/try
+        fi
+        at="$PWD/kore/target/debug"
+        echo "release=python3 $PWD/kore/tools/pkg_release.py --hasher $at/kore-b3sum --checker $at/kore-pkg-check --icon-tool $at/kore-app-icon" >> "$GITHUB_OUTPUT"
+    # The builder runs without any of this beside it, so it has a copy here.
+    - shell: bash
+      run: cmp tools/pkg_build.py kore/tools/pkg_build.py

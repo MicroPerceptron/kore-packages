@@ -1,0 +1,66 @@
+name: Weekly
+# Whether what the list says is out is out, and whether every signature was one
+# of ours to make. `release.yml` renews the list some hours before.
+on:
+  schedule:
+    - cron: '17 11 * * 2'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  downloads:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+        with: {persist-credentials: false}
+      - uses: actions/checkout@v5
+        with: {ref: published, path: state, persist-credentials: false}
+      - id: kore
+        uses: ./.github/actions/kore
+        with:
+          token: ${{ secrets.KORE_READ_TOKEN }}
+      - name: Fetch everything the list names, as a machine does
+        env:
+          RELEASE: ${{ steps.kore.outputs.release }}
+        run: $RELEASE downloads --state state
+
+  # What the keys signed against what was published. The key service's log has
+  # the time of each signature and not what was signed.
+  audit:
+    environment: audit
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with: {persist-credentials: false}
+      - uses: actions/checkout@v5
+        with: {ref: published, path: state, persist-credentials: false}
+      - id: kore
+        uses: ./.github/actions/kore
+        with:
+          token: ${{ secrets.KORE_READ_TOKEN }}
+      - uses: aws-actions/configure-aws-credentials@e6de054238d6b7531b4efff3b6587d9aade6a06c
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Account for every signature
+        env:
+          RELEASE: ${{ steps.kore.outputs.release }}
+          # `<arn>=<the key's own id>`, one for each key that signs here.
+          KEYS: ${{ vars.AWS_KEYS }}
+        run: |
+          set -euo pipefail
+          keys=()
+          for key in $KEYS; do
+            keys+=(--key "$key")
+          done
+          # 89 days: the service's log keeps 90 with nothing set up.
+          aws cloudtrail lookup-events --lookup-attributes AttributeKey=EventName,AttributeValue=Sign \
+            --start-time "$(date -u -d '89 days ago' +%FT%TZ)" --output json > "$RUNNER_TEMP/trail.json"
+          $RELEASE audit --state state --trail "$RUNNER_TEMP/trail.json" "${keys[@]}"

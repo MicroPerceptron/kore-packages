@@ -1,0 +1,55 @@
+name: Check
+# What a change to the descriptions would build. A change can come from anyone
+# and can change this file too, so nothing here holds anything: what it makes is
+# looked at by `report.yml`, and built again from the start before it is signed.
+on: pull_request
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      build: ${{ steps.plan.outputs.build }}
+    steps:
+      - uses: actions/checkout@v5
+        with: {persist-credentials: false}
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: before
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with: {ref: published, path: state, persist-credentials: false}
+      - id: plan
+        run: python3 tools/pkg_build.py plan . --index state/index --before before >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.build != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJSON(needs.plan.outputs.build) }}
+    uses: ./.github/workflows/build.yml
+    with:
+      name: ${{ matrix.package.name }}
+      builder: ${{ matrix.package.with }}
+
+  # The one check the branch rule asks for: a matrix has no name of its own.
+  checked:
+    needs: [plan, build]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          PLAN: ${{ needs.plan.result }}
+          BUILD: ${{ needs.build.result }}
+        run: test "$PLAN" = success && { test "$BUILD" = success || test "$BUILD" = skipped; }

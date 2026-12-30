@@ -1,0 +1,271 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  The three keys that sign Kore's packages and its list, and who may use each.
+  A key is made in AWS's key service and never leaves it. One job of one
+  repository may sign with it, by a role that GitHub's own token opens.
+
+# Nobody has applied this yet. `tools/test_kore_packages.py` in kore checks what
+# it says, and not what AWS makes of it.
+#
+#   aws cloudformation deploy --stack-name kore-package-keys --template-file aws.yaml \
+#     --capabilities CAPABILITY_IAM --parameter-overrides PackagesSubject=... KoreSubject=...
+
+Parameters:
+  PackagesSubject:
+    Type: String
+    Description: >-
+      How GitHub names this repository in a job's token: all of `sub` before
+      `:environment:`. A repository made after 15 July 2026 is named with its
+      numbers, as repo:MicroPerceptron@<number>/kore-packages@<number>.
+    AllowedPattern: '^repo:[A-Za-z0-9._@-]+/[A-Za-z0-9._@-]+$'
+  KoreSubject:
+    Type: String
+    Description: The same for MicroPerceptron/kore, whose own CI signs what we publish
+    AllowedPattern: '^repo:[A-Za-z0-9._@-]+/[A-Za-z0-9._@-]+$'
+  GitHubProvider:
+    Type: String
+    Default: ''
+    Description: >-
+      The ARN of the account's OpenID Connect provider for
+      token.actions.githubusercontent.com. An account has at most one. Leave it
+      out to make it.
+
+Conditions:
+  MakeProvider: !Equals [!Ref GitHubProvider, '']
+
+Resources:
+  Provider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: MakeProvider
+    DeletionPolicy: Retain
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+
+  # Other people's applications. `package.yml`, after a person approves.
+  ApplicationsRole:
+    Type: AWS::IAM::Role
+    Properties:
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !If [MakeProvider, !Ref Provider, !Ref GitHubProvider]
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub '${PackagesSubject}:environment:applications'
+  ApplicationsKey:
+    Type: AWS::KMS::Key
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Description: Signs other people's applications for Kore
+      KeySpec: ECC_NIST_EDWARDS25519
+      KeyUsage: SIGN_VERIFY
+      PendingWindowInDays: 30
+      KeyPolicy:
+        Version: '2012-10-17'
+        Statement:
+          # The account looks after the key and can't sign with it. Someone who
+          # may change this policy can let themselves, and the log says so.
+          - Sid: Account
+            Effect: Allow
+            Principal:
+              AWS: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:root'
+            Action:
+              - kms:DescribeKey
+              - kms:GetKeyPolicy
+              - kms:GetPublicKey
+              - kms:ListKeyPolicies
+              - kms:ListResourceTags
+              - kms:PutKeyPolicy
+              - kms:UpdateKeyDescription
+              - kms:EnableKey
+              - kms:DisableKey
+              - kms:TagResource
+              - kms:UntagResource
+              - kms:ScheduleKeyDeletion
+              - kms:CancelKeyDeletion
+            Resource: '*'
+          - Sid: Sign
+            Effect: Allow
+            Principal:
+              AWS: !GetAtt ApplicationsRole.Arn
+            Action: kms:Sign
+            Resource: '*'
+            Condition:
+              StringEquals:
+                kms:SigningAlgorithm: ED25519_SHA_512
+                kms:MessageType: RAW
+          - Sid: Show
+            Effect: Allow
+            Principal:
+              AWS: !GetAtt ApplicationsRole.Arn
+            Action: kms:GetPublicKey
+            Resource: '*'
+
+  # The list of what is out, and recalls. `publish.yml`.
+  ListRole:
+    Type: AWS::IAM::Role
+    Properties:
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !If [MakeProvider, !Ref Provider, !Ref GitHubProvider]
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub '${PackagesSubject}:environment:list'
+  ListKey:
+    Type: AWS::KMS::Key
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Description: Signs the list of Kore's packages
+      KeySpec: ECC_NIST_EDWARDS25519
+      KeyUsage: SIGN_VERIFY
+      PendingWindowInDays: 30
+      KeyPolicy:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: Account
+            Effect: Allow
+            Principal:
+              AWS: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:root'
+            Action:
+              - kms:DescribeKey
+              - kms:GetKeyPolicy
+              - kms:GetPublicKey
+              - kms:ListKeyPolicies
+              - kms:ListResourceTags
+              - kms:PutKeyPolicy
+              - kms:UpdateKeyDescription
+              - kms:EnableKey
+              - kms:DisableKey
+              - kms:TagResource
+              - kms:UntagResource
+              - kms:ScheduleKeyDeletion
+              - kms:CancelKeyDeletion
+            Resource: '*'
+          - Sid: Sign
+            Effect: Allow
+            Principal:
+              AWS: !GetAtt ListRole.Arn
+            Action: kms:Sign
+            Resource: '*'
+            Condition:
+              StringEquals:
+                kms:SigningAlgorithm: ED25519_SHA_512
+                kms:MessageType: RAW
+          - Sid: Show
+            Effect: Allow
+            Principal:
+              AWS: !GetAtt ListRole.Arn
+            Action: kms:GetPublicKey
+            Resource: '*'
+
+  # What we publish, which is granted what it asks for. A job of kore's own.
+  SystemRole:
+    Type: AWS::IAM::Role
+    Properties:
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !If [MakeProvider, !Ref Provider, !Ref GitHubProvider]
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub '${KoreSubject}:environment:system-packages'
+  SystemKey:
+    Type: AWS::KMS::Key
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Description: Signs the packages Micro Perceptron publishes for Kore
+      KeySpec: ECC_NIST_EDWARDS25519
+      KeyUsage: SIGN_VERIFY
+      PendingWindowInDays: 30
+      KeyPolicy:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: Account
+            Effect: Allow
+            Principal:
+              AWS: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:root'
+            Action:
+              - kms:DescribeKey
+              - kms:GetKeyPolicy
+              - kms:GetPublicKey
+              - kms:ListKeyPolicies
+              - kms:ListResourceTags
+              - kms:PutKeyPolicy
+              - kms:UpdateKeyDescription
+              - kms:EnableKey
+              - kms:DisableKey
+              - kms:TagResource
+              - kms:UntagResource
+              - kms:ScheduleKeyDeletion
+              - kms:CancelKeyDeletion
+            Resource: '*'
+          - Sid: Sign
+            Effect: Allow
+            Principal:
+              AWS: !GetAtt SystemRole.Arn
+            Action: kms:Sign
+            Resource: '*'
+            Condition:
+              StringEquals:
+                kms:SigningAlgorithm: ED25519_SHA_512
+                kms:MessageType: RAW
+          - Sid: Show
+            Effect: Allow
+            Principal:
+              AWS: !GetAtt SystemRole.Arn
+            Action: kms:GetPublicKey
+            Resource: '*'
+
+  # Reads the log of what the keys signed. `weekly.yml`.
+  AuditRole:
+    Type: AWS::IAM::Role
+    Properties:
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !If [MakeProvider, !Ref Provider, !Ref GitHubProvider]
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub '${PackagesSubject}:environment:audit'
+      Policies:
+        - PolicyName: ReadsTheLog
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: cloudtrail:LookupEvents
+                Resource: '*'
+
+Outputs:
+  ApplicationsKey: {Value: !GetAtt ApplicationsKey.Arn}
+  ApplicationsRole: {Value: !GetAtt ApplicationsRole.Arn}
+  ListKey: {Value: !GetAtt ListKey.Arn}
+  ListRole: {Value: !GetAtt ListRole.Arn}
+  SystemKey: {Value: !GetAtt SystemKey.Arn}
+  SystemRole: {Value: !GetAtt SystemRole.Arn}
+  AuditRole: {Value: !GetAtt AuditRole.Arn}

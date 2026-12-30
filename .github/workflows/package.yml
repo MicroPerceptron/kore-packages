@@ -1,0 +1,201 @@
+name: Package
+# One package from its source to its signature. A person sees the report before
+# they let it be signed, and what is signed is the package the report is about:
+# its BLAKE3 goes from job to job as an output, which no build can write.
+on:
+  workflow_call:
+    inputs:
+      name: {type: string, required: true}
+      builder: {type: string, required: true}
+    secrets:
+      KORE_READ_TOKEN: {required: true}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    uses: ./.github/workflows/build.yml
+    with:
+      name: ${{ inputs.name }}
+      builder: ${{ inputs.builder }}
+
+  pack:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      blake3: ${{ steps.pack.outputs.blake3 }}
+    steps:
+      - uses: actions/checkout@v5
+        with: {persist-credentials: false}
+      - id: kore
+        uses: ./.github/actions/kore
+        with:
+          token: ${{ secrets.KORE_READ_TOKEN }}
+      - uses: actions/download-artifact@v7
+        with:
+          name: source-${{ inputs.name }}
+          path: ${{ runner.temp }}/source
+      - uses: actions/download-artifact@v7
+        with:
+          name: built-${{ inputs.name }}
+          path: ${{ runner.temp }}/built
+      - id: pack
+        env:
+          NAME: ${{ inputs.name }}
+          SOURCE: ${{ needs.build.outputs.source }}
+          BUILT: ${{ needs.build.outputs.built }}
+          RELEASE: ${{ steps.kore.outputs.release }}
+        run: |
+          set -euo pipefail
+          echo "$BUILT  $RUNNER_TEMP/built/built.json" | sha256sum --check
+          blake3="$($RELEASE pack --repository . --name "$NAME" --source "$RUNNER_TEMP/source/source.tar" \
+            --sha256 "$SOURCE" --built "$RUNNER_TEMP/built" --out "$RUNNER_TEMP/packed")"
+          echo "blake3=$blake3" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: packed-${{ inputs.name }}
+          path: ${{ runner.temp }}/packed
+          if-no-files-found: error
+          retention-days: 30
+
+  # Its own job, since the package runs in it. One that fails is said in the
+  # report, and a person decides.
+  try:
+    needs: pack
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs:
+      tried: ${{ steps.tried.outputs.tried }}
+    steps:
+      - uses: actions/checkout@v5
+        with: {persist-credentials: false}
+      - id: kore
+        uses: ./.github/actions/kore
+        with:
+          token: ${{ secrets.KORE_READ_TOKEN }}
+          image: 'true'
+      - uses: actions/download-artifact@v7
+        with:
+          name: packed-${{ inputs.name }}
+          path: ${{ runner.temp }}/packed
+      - name: Open it on Kore
+        env:
+          NAME: ${{ inputs.name }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q
+          sudo apt-get install -q -y ovmf qemu-system-x86 qemu-utils
+          # Emulated where there is none, and slower.
+          if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; fi
+          cd kore
+          make --no-print-directory try-x86 PREBUILT=1 PKG="$(echo "$RUNNER_TEMP"/packed/*.pkg)"
+      - id: tried
+        if: always()
+        run: |
+          if [ -f kore/target/try/tried.json ]; then
+            echo "tried=$(sha256sum < kore/target/try/tried.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          fi
+      - if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: tried-${{ inputs.name }}
+          path: |
+            kore/target/try/tried.json
+            kore/target/try/screens
+            kore/target/keytest-x86.log
+          retention-days: 30
+
+  report:
+    needs: [build, pack, try]
+    if: ${{ !cancelled() && needs.pack.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with: {persist-credentials: false}
+      - uses: actions/checkout@v5
+        with: {ref: published, path: state, persist-credentials: false}
+      - id: kore
+        uses: ./.github/actions/kore
+        with:
+          token: ${{ secrets.KORE_READ_TOKEN }}
+      - uses: actions/download-artifact@v7
+        with:
+          name: source-${{ inputs.name }}
+          path: ${{ runner.temp }}/source
+      - uses: actions/download-artifact@v7
+        with:
+          name: packed-${{ inputs.name }}
+          path: ${{ runner.temp }}/packed
+      - continue-on-error: true
+        uses: actions/download-artifact@v7
+        with:
+          name: tried-${{ inputs.name }}
+          path: ${{ runner.temp }}/tried
+      - name: Report
+        env:
+          NAME: ${{ inputs.name }}
+          SOURCE: ${{ needs.build.outputs.source }}
+          BLAKE3: ${{ needs.pack.outputs.blake3 }}
+          TRIED: ${{ needs.try.outputs.tried }}
+          RELEASE: ${{ steps.kore.outputs.release }}
+        run: |
+          set -euo pipefail
+          echo "$SOURCE  $RUNNER_TEMP/source/source.tar" | sha256sum --check
+          # Any other than the try's own is as good as none.
+          echo "$TRIED  $RUNNER_TEMP/tried/try/tried.json" | sha256sum --check || rm -f "$RUNNER_TEMP/tried/try/tried.json"
+          $RELEASE last --state state --name "$NAME" --out "$RUNNER_TEMP/last.pkg"
+          $RELEASE report --repository . --name "$NAME" --source "$RUNNER_TEMP/source/source.tar" \
+            --package "$RUNNER_TEMP"/packed/*.pkg --blake3 "$BLAKE3" --index state/index \
+            --last "$RUNNER_TEMP/last.pkg" --tried "$RUNNER_TEMP/tried/try/tried.json" >> "$GITHUB_STEP_SUMMARY"
+
+  sign:
+    needs: [build, pack, report]
+    if: ${{ !cancelled() && needs.report.result == 'success' }}
+    # Its reviewers have read the report, and are not who asked for it.
+    environment: applications
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with: {persist-credentials: false}
+      - id: kore
+        uses: ./.github/actions/kore
+        with:
+          token: ${{ secrets.KORE_READ_TOKEN }}
+      - uses: actions/download-artifact@v7
+        with:
+          name: built-${{ inputs.name }}
+          path: ${{ runner.temp }}/built
+      - uses: actions/download-artifact@v7
+        with:
+          name: packed-${{ inputs.name }}
+          path: ${{ runner.temp }}/packed
+      - uses: aws-actions/configure-aws-credentials@e6de054238d6b7531b4efff3b6587d9aade6a06c
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Sign
+        env:
+          NAME: ${{ inputs.name }}
+          BUILT: ${{ needs.build.outputs.built }}
+          BLAKE3: ${{ needs.pack.outputs.blake3 }}
+          KEY: ${{ vars.AWS_KEY }}
+          RELEASE: ${{ steps.kore.outputs.release }}
+        run: |
+          set -euo pipefail
+          echo "$BUILT  $RUNNER_TEMP/built/built.json" | sha256sum --check
+          $RELEASE sign --repository . --name "$NAME" --built "$RUNNER_TEMP/built" --package "$RUNNER_TEMP"/packed/*.pkg \
+            --blake3 "$BLAKE3" --chain keys/applications.chain --signer "aws:$KEY" --pinned --out "$RUNNER_TEMP/signed"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: signed-${{ inputs.name }}
+          path: ${{ runner.temp }}/signed
+          if-no-files-found: error
+          retention-days: 30

@@ -1,0 +1,71 @@
+name: Report
+# What a change would publish, said on its pull request. This runs from `main`
+# with a token that can comment, and everything it takes from the change is read
+# as data: none of the change's files is run. What was built is what the
+# change's own check says, so this is for the review. The report that a signature
+# rests on is made again by `package.yml`.
+on:
+  workflow_run:
+    workflows: [Check]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success'
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with: {persist-credentials: false}
+      - uses: actions/checkout@v5
+        with: {ref: published, path: state, persist-credentials: false}
+      - run: mkdir -p "$RUNNER_TEMP/made"
+      - name: The change, as data
+        uses: actions/checkout@v5
+        with:
+          repository: ${{ github.event.workflow_run.head_repository.full_name }}
+          ref: ${{ github.event.workflow_run.head_sha }}
+          path: change
+          persist-credentials: false
+      - id: kore
+        uses: ./.github/actions/kore
+        with:
+          token: ${{ secrets.KORE_READ_TOKEN }}
+      - uses: actions/download-artifact@v7
+        with:
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/made
+      - name: Report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB: ${{ github.repository }}
+          HEAD: ${{ github.event.workflow_run.head_sha }}
+          FROM: ${{ github.event.workflow_run.head_repository.owner.login }}:${{ github.event.workflow_run.head_branch }}
+          RELEASE: ${{ steps.kore.outputs.release }}
+        run: |
+          set -euo pipefail
+          made="$RUNNER_TEMP/made"
+          # A link in what the change made could name a file of this job's.
+          test -z "$(find "$made" -type l)"
+          python3 tools/pkg_build.py plan change --index state/index > "$RUNNER_TEMP/plan"
+          sed -n 's/^build=//p' "$RUNNER_TEMP/plan" | jq -r '.[].name' | while read -r name; do
+            # Only what this change is about was built.
+            if [ ! -d "$made/built-$name" ]; then continue; fi
+            out="$RUNNER_TEMP/$name"
+            source="$(sha256sum < "$made/source-$name/source.tar" | cut -d' ' -f1)"
+            blake3="$($RELEASE pack --repository change --name "$name" --source "$made/source-$name/source.tar" \
+              --sha256 "$source" --built "$made/built-$name" --out "$out")"
+            $RELEASE last --state state --name "$name" --out "$out/last"
+            $RELEASE report --repository change --name "$name" --source "$made/source-$name/source.tar" \
+              --package "$out"/*.pkg --blake3 "$blake3" --index state/index --last "$out/last"
+          done > "$RUNNER_TEMP/report.md"
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+          $RELEASE comment --github "$GITHUB" --from "$FROM" --head "$HEAD" --body "$RUNNER_TEMP/report.md"

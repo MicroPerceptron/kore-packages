@@ -1,0 +1,46 @@
+name: One of the two builds
+description: >-
+  Builds a fetched source in a room with no network. This runs the source's
+  own code, so the job around it has no secret and a token that only reads.
+inputs:
+  name:
+    required: true
+  builder:
+    required: true
+  source:
+    description: The SHA-256 of the source that was fetched
+    required: true
+  as:
+    description: first or second
+    required: true
+outputs:
+  built:
+    description: The SHA-256 of what this build says it made
+    value: ${{ steps.build.outputs.built }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@v7
+      with:
+        name: source-${{ inputs.name }}
+        path: ${{ runner.temp }}/source
+    - id: build
+      shell: bash
+      env:
+        NAME: ${{ inputs.name }}
+        BUILDER: ${{ inputs.builder }}
+        SOURCE: ${{ inputs.source }}
+        KIND: ${{ inputs.as }}
+      run: |
+        set -euo pipefail
+        python3 tools/pkg_build.py toolchain --with "$BUILDER" --out "$RUNNER_TEMP/toolchain"
+        # Root makes the room, and gives itself up before the source's code runs.
+        sudo python3 tools/pkg_build.py build --recipe "packages/$NAME/package.toml" --toolchain "$RUNNER_TEMP/toolchain" \
+          --source "$RUNNER_TEMP/source/source.tar" --sha256 "$SOURCE" --as "$KIND" --out "$RUNNER_TEMP/$KIND"
+        echo "built=$(sha256sum < "$RUNNER_TEMP/$KIND/built.json" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+    - uses: actions/upload-artifact@v6
+      with:
+        name: ${{ inputs.as }}-${{ inputs.name }}
+        path: ${{ runner.temp }}/${{ inputs.as }}
+        if-no-files-found: error
+        retention-days: 7

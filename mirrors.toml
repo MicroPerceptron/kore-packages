@@ -1,0 +1,3 @@
+# Where copies of the releases are, at most four. A machine asks these when
+# GitHub does not answer, and believes what is signed, not who hands it over.
+mirrors = []

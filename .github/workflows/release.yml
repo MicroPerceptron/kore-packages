@@ -1,0 +1,79 @@
+name: Release
+# Everything `main` describes and the list doesn't have. Any run does all of it,
+# so one that was stopped, refused or overtaken needs no repair: run it again,
+# or wait for the week's. A list lives for 21 days, so that a machine that is
+# shown an old one finds out. Three weeks of this in a row must fail before
+# anyone is without one.
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 5 * * 2'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # Recalls, mirrors and new keys go out at once. They wait for no build and no
+  # approval of a package.
+  list:
+    uses: ./.github/workflows/publish.yml
+    permissions:
+      contents: write
+      id-token: write
+    with:
+      renew: ${{ github.event_name == 'schedule' }}
+    secrets:
+      KORE_READ_TOKEN: ${{ secrets.KORE_READ_TOKEN }}
+
+  plan:
+    needs: list
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      build: ${{ steps.plan.outputs.build }}
+      signed: ${{ steps.plan.outputs.signed }}
+    steps:
+      - uses: actions/checkout@v5
+        with: {persist-credentials: false}
+      - uses: actions/checkout@v5
+        with: {ref: published, path: state, persist-credentials: false}
+      - id: plan
+        run: python3 tools/pkg_build.py plan . --index state/index >> "$GITHUB_OUTPUT"
+
+  package:
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.build != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJSON(needs.plan.outputs.build) }}
+    # A later run builds it again and asks again. The earlier one stops waiting.
+    concurrency:
+      group: package-${{ matrix.package.name }}
+      cancel-in-progress: true
+    uses: ./.github/workflows/package.yml
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      name: ${{ matrix.package.name }}
+      builder: ${{ matrix.package.with }}
+    secrets:
+      KORE_READ_TOKEN: ${{ secrets.KORE_READ_TOKEN }}
+
+  # Those that were signed. One that was refused holds back no other.
+  publish:
+    needs: [plan, package]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.plan.outputs.build != '[]' || needs.plan.outputs.signed != '[]') }}
+    uses: ./.github/workflows/publish.yml
+    permissions:
+      contents: write
+      id-token: write
+    with:
+      signed: ${{ needs.plan.outputs.signed }}
+      built: true
+    secrets:
+      KORE_READ_TOKEN: ${{ secrets.KORE_READ_TOKEN }}
