@@ -152,8 +152,11 @@ before the last step.
    | `audit` | `AWS_ROLE`, `AWS_KEYS` | None |
 
    One more goes in `MicroPerceptron/kore`, for the key that signs what Micro
-   Perceptron publishes: `system-packages`, with the rules of `applications`.
-   `aws.yaml` lets a job in it use that key, so it too comes first.
+   Perceptron publishes: `system-packages`, for the branch `main` only and with
+   administrators not allowed to pass over its rules. `aws.yaml` lets a job in it
+   use that key, so it too comes first. Kore is private, where most plans have no
+   required reviewers. There a release is approved with the pull request that
+   names it.
 
 7. **Kore's tools.** The private repository `MicroPerceptron/kore-package-tools`,
    with a README and nothing else: its releases are what these jobs have of Kore,
@@ -182,10 +185,11 @@ before the last step.
    prints a key's id. `AWS_REGION` is a variable of the whole repository.
 
 10. **The ceremony** (`res/PKG_DISTRIBUTION.md` §4.2 in Kore). The root keys say
-    what each of the three keys may sign. `applications.chain` and `list.chain` go
-    in `keys/`, by a pull request. Kore has to be built with the root keys and
-    `kore.env` moved to that Kore's tools before anything is signed: `--pinned` in
-    the jobs means those roots and no others.
+    what each of the three keys may sign. `applications.chain`, `list.chain` and
+    `system.chain` go in `keys/`, by a pull request. No two have the same serial.
+    Kore has to be built with the root keys and `kore.env` moved to that Kore's
+    tools before anything is signed: `--pinned` in the jobs means those roots and
+    no others.
 
 11. **Review public workflow outputs before turning them on.** Actions logs,
     artifacts and PR reports in this repository may be public. Run the pack,
