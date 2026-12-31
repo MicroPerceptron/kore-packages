@@ -22,7 +22,7 @@ jobs:
       - id: kore
         uses: ./.github/actions/kore
         with:
-          token: ${{ secrets.KORE_READ_TOKEN }}
+          token: ${{ secrets.TOOLS_READ_TOKEN }}
       - name: Fetch everything the list names, as a machine does
         env:
           RELEASE: ${{ steps.kore.outputs.release }}
@@ -46,7 +46,7 @@ jobs:
       - id: kore
         uses: ./.github/actions/kore
         with:
-          token: ${{ secrets.KORE_READ_TOKEN }}
+          token: ${{ secrets.TOOLS_READ_TOKEN }}
       - uses: aws-actions/configure-aws-credentials@e6de054238d6b7531b4efff3b6587d9aade6a06c
         with:
           role-to-assume: ${{ vars.AWS_ROLE }}

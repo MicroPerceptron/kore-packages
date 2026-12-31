@@ -8,7 +8,7 @@ on:
       built: {type: boolean, default: false, description: Take what this run signed}
       renew: {type: boolean, default: false, description: Sign the list again though it says nothing new}
     secrets:
-      KORE_READ_TOKEN: {required: true}
+      TOOLS_READ_TOKEN: {required: true}
 
 permissions:
   contents: read
@@ -35,7 +35,7 @@ jobs:
       - id: kore
         uses: ./.github/actions/kore
         with:
-          token: ${{ secrets.KORE_READ_TOKEN }}
+          token: ${{ secrets.TOOLS_READ_TOKEN }}
       - if: inputs.built
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:

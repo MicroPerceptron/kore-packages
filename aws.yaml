@@ -38,6 +38,7 @@ Resources:
     Type: AWS::IAM::OIDCProvider
     Condition: MakeProvider
     DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       Url: https://token.actions.githubusercontent.com
       ClientIdList: [sts.amazonaws.com]
@@ -80,6 +81,7 @@ Resources:
               - kms:DescribeKey
               - kms:GetKeyPolicy
               - kms:GetPublicKey
+              - kms:GetKeyRotationStatus
               - kms:ListKeyPolicies
               - kms:ListResourceTags
               - kms:PutKeyPolicy
@@ -144,6 +146,7 @@ Resources:
               - kms:DescribeKey
               - kms:GetKeyPolicy
               - kms:GetPublicKey
+              - kms:GetKeyRotationStatus
               - kms:ListKeyPolicies
               - kms:ListResourceTags
               - kms:PutKeyPolicy
@@ -173,6 +176,8 @@ Resources:
             Resource: '*'
 
   # What we publish, which is granted what it asks for. A job of kore's own.
+  # Its environment is in kore, and has to be there with its rules before this is
+  # applied: a job on any branch may name one that is missing, and so make it.
   SystemRole:
     Type: AWS::IAM::Role
     Properties:
@@ -208,6 +213,7 @@ Resources:
               - kms:DescribeKey
               - kms:GetKeyPolicy
               - kms:GetPublicKey
+              - kms:GetKeyRotationStatus
               - kms:ListKeyPolicies
               - kms:ListResourceTags
               - kms:PutKeyPolicy

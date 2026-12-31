@@ -37,7 +37,7 @@ jobs:
       - id: kore
         uses: ./.github/actions/kore
         with:
-          token: ${{ secrets.KORE_READ_TOKEN }}
+          token: ${{ secrets.TOOLS_READ_TOKEN }}
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           run-id: ${{ github.event.workflow_run.id }}

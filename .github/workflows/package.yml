@@ -8,7 +8,7 @@ on:
       name: {type: string, required: true}
       builder: {type: string, required: true}
     secrets:
-      KORE_READ_TOKEN: {required: true}
+      TOOLS_READ_TOKEN: {required: true}
 
 permissions:
   contents: read
@@ -32,7 +32,7 @@ jobs:
       - id: kore
         uses: ./.github/actions/kore
         with:
-          token: ${{ secrets.KORE_READ_TOKEN }}
+          token: ${{ secrets.TOOLS_READ_TOKEN }}
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: source-${{ inputs.name }}
@@ -75,7 +75,7 @@ jobs:
       - id: kore
         uses: ./.github/actions/kore
         with:
-          token: ${{ secrets.KORE_READ_TOKEN }}
+          token: ${{ secrets.TOOLS_READ_TOKEN }}
           image: 'true'
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
@@ -90,9 +90,9 @@ jobs:
           sudo apt-get install -q -y ovmf qemu-system-x86 qemu-utils
           # Emulated where there is none, and slower.
           if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; fi
-          cd kore
-          # The private boot/build transcript must not become a public log.
-          if make --no-print-directory try-x86 PREBUILT=1 PKG="$(echo "$RUNNER_TEMP"/packed/*.pkg)" > "$RUNNER_TEMP/trial-console.log" 2>&1; then
+          # What the boot says is private, and must not become a public log.
+          if PYTHONPATH="$PWD/kore/python" python3 kore/tools/keytest_try.py --try kore/target/try "$RUNNER_TEMP"/packed/*.pkg \
+              > "$RUNNER_TEMP/trial-console.log" 2>&1; then
             echo 'Kore trial completed.'
           else
             status=$?
@@ -154,7 +154,7 @@ jobs:
       - id: kore
         uses: ./.github/actions/kore
         with:
-          token: ${{ secrets.KORE_READ_TOKEN }}
+          token: ${{ secrets.TOOLS_READ_TOKEN }}
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: source-${{ inputs.name }}
@@ -185,7 +185,9 @@ jobs:
           $RELEASE report --repository . --name "$NAME" --source "$RUNNER_TEMP/source/source.tar" \
             --package "$RUNNER_TEMP"/packed/*.pkg --blake3 "$BLAKE3" --index state/index \
             --last "$RUNNER_TEMP/last.pkg" --tried "$RUNNER_TEMP/tried/try/tried.json" >> "$GITHUB_STEP_SUMMARY"
-          if [ "$DIAGNOSTICS" != true ]; then
+          if [ "$DIAGNOSTICS" = true ]; then
+            printf '\nThe screenshots and serial log of the trial are with the files of this run.\n' >> "$GITHUB_STEP_SUMMARY"
+          else
             printf '\nRaw trial screenshots and serial logs were not uploaded; the structured receipt alone is available.\n' >> "$GITHUB_STEP_SUMMARY"
           fi
 
@@ -205,7 +207,7 @@ jobs:
       - id: kore
         uses: ./.github/actions/kore
         with:
-          token: ${{ secrets.KORE_READ_TOKEN }}
+          token: ${{ secrets.TOOLS_READ_TOKEN }}
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: built-${{ inputs.name }}

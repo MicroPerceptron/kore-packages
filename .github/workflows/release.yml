@@ -26,7 +26,7 @@ jobs:
     with:
       renew: ${{ github.event_name == 'schedule' }}
     secrets:
-      KORE_READ_TOKEN: ${{ secrets.KORE_READ_TOKEN }}
+      TOOLS_READ_TOKEN: ${{ secrets.TOOLS_READ_TOKEN }}
 
   plan:
     needs: list
@@ -63,7 +63,7 @@ jobs:
       name: ${{ matrix.package.name }}
       builder: ${{ matrix.package.with }}
     secrets:
-      KORE_READ_TOKEN: ${{ secrets.KORE_READ_TOKEN }}
+      TOOLS_READ_TOKEN: ${{ secrets.TOOLS_READ_TOKEN }}
 
   # Those that were signed. One that was refused holds back no other.
   publish:
@@ -77,4 +77,4 @@ jobs:
       signed: ${{ needs.plan.outputs.signed }}
       built: true
     secrets:
-      KORE_READ_TOKEN: ${{ secrets.KORE_READ_TOKEN }}
+      TOOLS_READ_TOKEN: ${{ secrets.TOOLS_READ_TOKEN }}

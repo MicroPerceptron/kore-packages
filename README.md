@@ -98,7 +98,7 @@ nothing else, and the next run asks again.
 | `report.yml` | Says on the pull request what it would publish |
 | `release.yml` | Builds, reports, signs and publishes everything here that isn't out |
 | `weekly.yml` | Fetches everything the list names, and accounts for every signature |
-| `kore.env` | The commit of Kore whose tools do it, and the digests of those tools |
+| `kore.env` | Which release of Kore's tools does it, and the digests of its two files |
 | `tools/pkg_build.py` | A copy of Kore's. The jobs stop if it is another |
 | `keys/` | What Kore's root keys say each signing key may sign |
 | branch `published` | The newest list, and a line for each signature ever made |
@@ -151,15 +151,26 @@ before the last step.
    | `list` | `AWS_ROLE`, `AWS_KEY` | None: a recall waits for nobody |
    | `audit` | `AWS_ROLE`, `AWS_KEYS` | None |
 
-7. **Kore's tools.** Run **Package tools** in `MicroPerceptron/kore`. Its summary
-   ends with the four lines of `kore.env`.
+   One more goes in `MicroPerceptron/kore`, for the key that signs what Micro
+   Perceptron publishes: `system-packages`, with the rules of `applications`.
+   `aws.yaml` lets a job in it use that key, so it too comes first.
 
-8. **A token that reads Kore**, as the repository secret `KORE_READ_TOKEN`: a
-   fine-grained one for `MicroPerceptron/kore` alone, with *Contents: read* and
-   nothing else. The job that tries an untrusted package has it for one step,
-   and no job that builds one has it at all.
+7. **Kore's tools.** The private repository `MicroPerceptron/kore-package-tools`,
+   with a README and nothing else: its releases are what these jobs have of Kore,
+   which is what packs, signs and tries a package, and none of its source but the
+   files those read. A fine-grained token for it alone, with *Contents: read and
+   write*, is the secret `PACKAGE_TOOLS_TOKEN` in `MicroPerceptron/kore`. Then run
+   **Package tools** there: its summary ends with the three lines of `kore.env`.
 
-9. **The keys.** `aws.yaml` makes them, with a role for each. It needs what
+8. **A token that reads them**, as the repository secret `TOOLS_READ_TOKEN` here:
+   a fine-grained one for `MicroPerceptron/kore-package-tools` alone, with
+   *Contents: read* and nothing else. The job that tries an untrusted package has
+   it for one step, and no job that builds one has it at all.
+
+9. **The keys.** `aws.yaml` makes them, with a role for each, in an AWS account
+   that holds nothing else. Whoever administers that account can let themselves
+   sign. In an organization that is a member account, never the management
+   account. The template needs what
    GitHub calls this repository in a token (`PackagesSubject`), which this shows:
 
    ```bash
@@ -173,8 +184,8 @@ before the last step.
 10. **The ceremony** (`res/PKG_DISTRIBUTION.md` §4.2 in Kore). The root keys say
     what each of the three keys may sign. `applications.chain` and `list.chain` go
     in `keys/`, by a pull request. Kore has to be built with the root keys and
-    `kore.env` moved to that commit before anything is signed: `--pinned` in the
-    jobs means those roots and no others.
+    `kore.env` moved to that Kore's tools before anything is signed: `--pinned` in
+    the jobs means those roots and no others.
 
 11. **Review public workflow outputs before turning them on.** Actions logs,
     artifacts and PR reports in this repository may be public. Run the pack,
