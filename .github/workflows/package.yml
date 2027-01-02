@@ -9,6 +9,7 @@ on:
       builder: {type: string, required: true}
     secrets:
       TOOLS_READ_TOKEN: {required: true}
+      AWS_ACCOUNT: {required: true}
 
 permissions:
   contents: read
@@ -218,16 +219,18 @@ jobs:
         with:
           name: packed-${{ inputs.name }}
           path: ${{ runner.temp }}/packed
-      - uses: aws-actions/configure-aws-credentials@e6de054238d6b7531b4efff3b6587d9aade6a06c
+      - id: aws
+        uses: ./.github/actions/aws
         with:
-          role-to-assume: ${{ vars.AWS_ROLE }}
-          aws-region: ${{ vars.AWS_REGION }}
+          account: ${{ secrets.AWS_ACCOUNT }}
+          role: ${{ vars.AWS_ROLE_NAME }}
+          region: ${{ vars.AWS_REGION }}
       - name: Sign
         env:
           NAME: ${{ inputs.name }}
           BUILT: ${{ needs.build.outputs.built }}
           BLAKE3: ${{ needs.pack.outputs.blake3 }}
-          KEY: ${{ vars.AWS_KEY }}
+          KEY: ${{ steps.aws.outputs.keys }}${{ vars.AWS_KEY_NAME }}
           RELEASE: ${{ steps.kore.outputs.release }}
         run: |
           set -euo pipefail

@@ -1,0 +1,52 @@
+name: Sign in to AWS
+description: >-
+  As the role of the job's own environment, for an hour. Anyone can read what
+  these jobs print, and the account's number is kept out of it. GitHub takes a
+  secret's own text out of every line. That isn't enough for the action AWS has
+  for this: it also prints the id of the role (`AROA...`), which holds the number
+  in another form. So nothing AWS answers with is printed here.
+inputs:
+  account:
+    description: The number of the account, which is a secret
+    required: true
+  role:
+    description: The role's name, without the account
+    required: true
+  region:
+    description: Where the keys are
+    required: true
+outputs:
+  keys:
+    description: What a key's ARN has before the key's own name
+    value: ${{ steps.role.outputs.keys }}
+runs:
+  using: composite
+  steps:
+    - id: role
+      shell: bash
+      env:
+        ACCOUNT: ${{ inputs.account }}
+        ROLE: ${{ inputs.role }}
+        REGION: ${{ inputs.region }}
+      run: |
+        set -euo pipefail
+        # One with a space or a line's end too many is not what is hidden.
+        if ! [[ "$ACCOUNT" =~ ^[0-9]{12}$ && "$ROLE" =~ ^[A-Za-z0-9+=,.@_-]+$ && "$REGION" =~ ^[a-z0-9-]+$ ]]; then
+          echo '::error::AWS_ACCOUNT, AWS_ROLE_NAME or AWS_REGION is not set, or is not a number of twelve digits, a name and a region'
+          exit 1
+        fi
+        umask 077
+        token="$(mktemp "$RUNNER_TEMP/token.XXXXXX")"
+        trap 'rm -f "$token"' EXIT
+        curl --silent --show-error --fail --retry 5 --retry-all-errors --max-time 30 --header @- \
+          "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" \
+          <<< "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" | jq -ej .value > "$token"
+        said="$(aws sts assume-role-with-web-identity --region "$REGION" --role-arn "arn:aws:iam::$ACCOUNT:role/$ROLE" \
+          --role-session-name kore-packages --web-identity-token "file://$token" --duration-seconds 3600 --output json)"
+        for name in AWS_ACCESS_KEY_ID:AccessKeyId AWS_SECRET_ACCESS_KEY:SecretAccessKey AWS_SESSION_TOKEN:SessionToken; do
+          value="$(jq -er ".Credentials.${name#*:}" <<< "$said")"
+          echo "::add-mask::$value"
+          echo "${name%:*}=$value" >> "$GITHUB_ENV"
+        done
+        echo "AWS_REGION=$REGION" >> "$GITHUB_ENV"
+        echo "keys=arn:aws:kms:$REGION:$ACCOUNT:key/" >> "$GITHUB_OUTPUT"

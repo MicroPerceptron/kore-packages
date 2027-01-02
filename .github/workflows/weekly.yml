@@ -47,20 +47,23 @@ jobs:
         uses: ./.github/actions/kore
         with:
           token: ${{ secrets.TOOLS_READ_TOKEN }}
-      - uses: aws-actions/configure-aws-credentials@e6de054238d6b7531b4efff3b6587d9aade6a06c
+      - id: aws
+        uses: ./.github/actions/aws
         with:
-          role-to-assume: ${{ vars.AWS_ROLE }}
-          aws-region: ${{ vars.AWS_REGION }}
+          account: ${{ secrets.AWS_ACCOUNT }}
+          role: ${{ vars.AWS_ROLE_NAME }}
+          region: ${{ vars.AWS_REGION }}
       - name: Account for every signature
         env:
           RELEASE: ${{ steps.kore.outputs.release }}
-          # `<arn>=<the key's own id>`, one for each key that signs here.
-          KEYS: ${{ vars.AWS_KEYS }}
+          AT: ${{ steps.aws.outputs.keys }}
+          # `<the key's name there>=<its id here>`, for each key that signs here.
+          KEYS: ${{ vars.AWS_KEY_NAMES }}
         run: |
           set -euo pipefail
           keys=()
           for key in $KEYS; do
-            keys+=(--key "$key")
+            keys+=(--key "$AT$key")
           done
           # 89 days: the service's log keeps 90 with nothing set up.
           aws cloudtrail lookup-events --lookup-attributes AttributeKey=EventName,AttributeValue=Sign \
