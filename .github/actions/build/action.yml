@@ -13,6 +13,9 @@ inputs:
   as:
     description: first or second
     required: true
+  given:
+    description: The artifact with what the builder has that is not public, if anything
+    default: ''
 outputs:
   built:
     description: The SHA-256 of what this build says it made
@@ -24,6 +27,11 @@ runs:
       with:
         name: source-${{ inputs.name }}
         path: ${{ runner.temp }}/source
+    - if: inputs.given != ''
+      uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+      with:
+        name: ${{ inputs.given }}
+        path: ${{ runner.temp }}/given
     - id: build
       shell: bash
       env:
@@ -33,9 +41,15 @@ runs:
         KIND: ${{ inputs.as }}
       run: |
         set -euo pipefail
-        python3 tools/pkg_build.py toolchain --with "$BUILDER" --out "$RUNNER_TEMP/toolchain"
+        # The source's code runs as nobody, who may enter the toolchain and
+        # nothing of this account's: its home is closed, and has `RUNNER_TEMP`.
+        open="$(mktemp -d)"
+        chmod 755 "$open"
+        toolchain="$open/toolchain"
+        # It has the digest of each part, wherever that comes from.
+        python3 tools/pkg_build.py toolchain --with "$BUILDER" --out "$toolchain" --given "$RUNNER_TEMP/given"
         # Root makes the room, and gives itself up before the source's code runs.
-        sudo python3 tools/pkg_build.py build --recipe "packages/$NAME/package.toml" --toolchain "$RUNNER_TEMP/toolchain" \
+        sudo python3 tools/pkg_build.py build --recipe "packages/$NAME/package.toml" --toolchain "$toolchain" \
           --source "$RUNNER_TEMP/source/source.tar" --sha256 "$SOURCE" --as "$KIND" --out "$RUNNER_TEMP/$KIND"
         echo "built=$(sha256sum < "$RUNNER_TEMP/$KIND/built.json" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
     - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6

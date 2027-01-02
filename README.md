@@ -47,7 +47,7 @@ git = "https://github.com/acme/notes"
 commit = "0123456789abcdef0123456789abcdef01234567"
 
 [build]
-with = "cargo-wasm"             # the only builder so far
+with = "cargo-wasm"             # the only builder there is for others
 
 [[module]]
 word = "notes"                  # the binary of that name
@@ -168,7 +168,8 @@ before the last step.
 8. **A token that reads them**, as the repository secret `TOOLS_READ_TOKEN` here:
    a fine-grained one for `MicroPerceptron/kore-package-tools` alone, with
    *Contents: read* and nothing else. The job that tries an untrusted package has
-   it for one step, and no job that builds one has it at all.
+   it for one step, and no job that builds one has it at all. What Micro Perceptron
+   publishes is taken from there too, signed.
 
 9. **The keys.** `aws.yaml` makes them, with a role for each, in an AWS account
    that holds nothing else. Whoever administers that account can let themselves

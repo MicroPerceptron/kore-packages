@@ -1,0 +1,8 @@
+name = "whats-new"
+version = "0.1.0"
+publisher = "microperceptron"
+licence = "LicenseRef-MicroPerceptron"
+
+[signed]
+blake3 = "8bb506a49635f1f77b99955dbd366b9759ff420ff2d86cf5d534c5ddf3772f54"
+target = "x86_64-v3"

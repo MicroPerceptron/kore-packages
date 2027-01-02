@@ -40,7 +40,22 @@ jobs:
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           pattern: signed-*
+          # Each has a folder of its package's name in it, so that one alone
+          # lies where several would.
+          merge-multiple: true
           path: ${{ runner.temp }}/signed
+      # From where Kore's own job put them, which is private.
+      - name: Take what came signed
+        if: inputs.signed != '[]'
+        env:
+          GH_TOKEN: ${{ secrets.TOOLS_READ_TOKEN }}
+          RELEASE: ${{ steps.kore.outputs.release }}
+          SIGNED: ${{ inputs.signed }}
+        run: |
+          set -euo pipefail
+          jq -r '.[].name' <<< "$SIGNED" | while read -r name; do
+            $RELEASE take --repository . --name "$name" --github MicroPerceptron/kore-package-tools --out "$RUNNER_TEMP/signed/$name"
+          done
       - uses: aws-actions/configure-aws-credentials@e6de054238d6b7531b4efff3b6587d9aade6a06c
         with:
           role-to-assume: ${{ vars.AWS_ROLE }}
@@ -51,19 +66,17 @@ jobs:
           GITHUB: ${{ github.repository }}
           KEY: ${{ vars.AWS_KEY }}
           RELEASE: ${{ steps.kore.outputs.release }}
-          SIGNED: ${{ inputs.signed }}
           RENEW: ${{ inputs.renew && '--renew' || '' }}
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/signed"
-          jq -r '.[].name' <<< "$SIGNED" | while read -r name; do
-            $RELEASE take --repository . --name "$name" --out "$RUNNER_TEMP/signed/ours-$name"
-          done
           git config --global user.name 'github-actions[bot]'
           git config --global user.email '41898282+github-actions[bot]@users.noreply.github.com'
           folders=()
-          for folder in "$RUNNER_TEMP"/signed/*/; do
-            if [ -d "$folder" ]; then folders+=(--signed "$folder"); fi
+          for folder in "$RUNNER_TEMP"/signed/*; do
+            if [ ! -e "$folder" ]; then continue; fi
+            # What was signed and is not where it belongs is not left out in silence.
+            test -d "$folder"
+            folders+=(--signed "$folder")
           done
           $RELEASE publish --repository . --state state --github "$GITHUB" --keys keys --chain keys/list.chain \
             --signer "aws:$KEY" --pinned ${RENEW:+"$RENEW"} "${folders[@]}"
