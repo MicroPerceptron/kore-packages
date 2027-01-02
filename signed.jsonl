@@ -1,1 +1,3 @@
 {"at": "2027-01-02T03:44:17Z", "key": "21d37dcdde7e96af", "message": "b40ca401dc481e5f9fed6eb157c09e89de79f858dab1775e20057391dd3ddef8", "signed": "list 1"}
+{"at": "2027-01-02T02:07:28Z", "key": "5137e62dfbcac431", "message": "4e717d67e44229be21c33efb97b0e8e9f9571e015e82cbe69b5f19777321f990", "signed": "package whats-new 0.1.0 x86_64-v3 8bb506a49635f1f77b99955dbd366b9759ff420ff2d86cf5d534c5ddf3772f54"}
+{"at": "2027-01-02T03:44:45Z", "key": "21d37dcdde7e96af", "message": "315fb0adef7d1bded969f8b90c7c5b20b8b6f1b8eff5b902be0f01fdd0f5fcb0", "signed": "list 2"}
