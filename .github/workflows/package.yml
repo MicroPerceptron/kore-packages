@@ -139,6 +139,8 @@ jobs:
         with:
           name: tried-${{ inputs.name }}
           path: ${{ runner.temp }}/public-trial/
+          # Of a try that is run again.
+          overwrite: true
           retention-days: 30
 
   report:
@@ -231,7 +233,7 @@ jobs:
           set -euo pipefail
           echo "$BUILT  $RUNNER_TEMP/built/built.json" | sha256sum --check
           $RELEASE sign --repository . --name "$NAME" --built "$RUNNER_TEMP/built" --package "$RUNNER_TEMP"/packed/*.pkg \
-            --blake3 "$BLAKE3" --chain keys/applications.chain --signer "aws:$KEY" --pinned --out "$RUNNER_TEMP/signed"
+            --blake3 "$BLAKE3" --chain keys/applications.chain --signer "aws:$KEY" --pinned --out "$RUNNER_TEMP/signed/$NAME"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: signed-${{ inputs.name }}

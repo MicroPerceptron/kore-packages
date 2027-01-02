@@ -3,11 +3,15 @@ description: >-
   The release of MicroPerceptron/kore-package-tools that `kore.env` names, in
   `kore/`: what packs, checks, signs and publishes, and, if asked, the image a
   package is tried on. None of Kore's source is in it but what those read. The
-  token reads that repository and is in no step after this one.
+  token is in no other step of this. Kore's own job (`system-package.yml`) takes
+  the same tools by the same steps, and names its release itself.
 inputs:
   token:
     description: Reads MicroPerceptron/kore-package-tools, and nothing else
     required: true
+  pins:
+    description: The file that says which release, and its digests
+    default: kore.env
   image:
     description: Bring the try's image too
     default: 'false'
@@ -20,10 +24,12 @@ runs:
   steps:
     - id: pin
       shell: bash
+      env:
+        PINS: ${{ inputs.pins }}
       # All three, each once.
       run: |
         set -euo pipefail
-        said="$(grep -E '^(release=[0-9A-Za-z._-]+|(tools|image)=[0-9a-f]{64})$' kore.env)"
+        said="$(grep -E '^(release=[0-9A-Za-z._-]+|(tools|image)=[0-9a-f]{64})$' "$PINS")"
         test "$(cut -d= -f1 <<< "$said" | sort | xargs)" = 'image release tools'
         echo "$said" >> "$GITHUB_OUTPUT"
     - id: tools
