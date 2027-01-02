@@ -9,6 +9,7 @@ on:
       renew: {type: boolean, default: false, description: Sign the list again though it says nothing new}
     secrets:
       TOOLS_READ_TOKEN: {required: true}
+      AWS_ACCOUNT: {required: true}
 
 permissions:
   contents: read
@@ -56,15 +57,17 @@ jobs:
           jq -r '.[].name' <<< "$SIGNED" | while read -r name; do
             $RELEASE take --repository . --name "$name" --github MicroPerceptron/kore-package-tools --out "$RUNNER_TEMP/signed/$name"
           done
-      - uses: aws-actions/configure-aws-credentials@e6de054238d6b7531b4efff3b6587d9aade6a06c
+      - id: aws
+        uses: ./.github/actions/aws
         with:
-          role-to-assume: ${{ vars.AWS_ROLE }}
-          aws-region: ${{ vars.AWS_REGION }}
+          account: ${{ secrets.AWS_ACCOUNT }}
+          role: ${{ vars.AWS_ROLE_NAME }}
+          region: ${{ vars.AWS_REGION }}
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB: ${{ github.repository }}
-          KEY: ${{ vars.AWS_KEY }}
+          KEY: ${{ steps.aws.outputs.keys }}${{ vars.AWS_KEY_NAME }}
           RELEASE: ${{ steps.kore.outputs.release }}
           RENEW: ${{ inputs.renew && '--renew' || '' }}
         run: |

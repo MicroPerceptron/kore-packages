@@ -147,9 +147,9 @@ before the last step.
 
    | Environment | Variables | Reviewers |
    | --- | --- | --- |
-   | `applications` | `AWS_ROLE`, `AWS_KEY` | Two or more people, one of whom approves. No one approves a run they started |
-   | `list` | `AWS_ROLE`, `AWS_KEY` | None: a recall waits for nobody |
-   | `audit` | `AWS_ROLE`, `AWS_KEYS` | None |
+   | `applications` | `AWS_ROLE_NAME`, `AWS_KEY_NAME` | Two or more people, one of whom approves. No one approves a run they started |
+   | `list` | `AWS_ROLE_NAME`, `AWS_KEY_NAME` | None: a recall waits for nobody |
+   | `audit` | `AWS_ROLE_NAME`, `AWS_KEY_NAMES` | None |
 
    One more goes in `MicroPerceptron/kore`, for the key that signs what Micro
    Perceptron publishes: `system-packages`, for the branch `main` only and with
@@ -181,9 +181,13 @@ before the last step.
    gh api repos/MicroPerceptron/kore-packages --jq '"repo:\(.owner.login)@\(.owner.id)/\(.name)@\(.id)"'
    ```
 
-   Then the variables of step 6. `AWS_KEYS` is `<key's ARN>=<key id>` for
-   `applications` and `list`, with a space between. `tools/pkg_sign.py` in Kore
-   prints a key's id. `AWS_REGION` is a variable of the whole repository.
+   Then the account's number, as the repository secret `AWS_ACCOUNT`, and the
+   variables of step 6. Anyone can read what these jobs print, so no variable has
+   the number in it: `AWS_ROLE_NAME` is what the role's ARN has after `role/`, and
+   `AWS_KEY_NAME` what the key's has after `key/`. `AWS_KEY_NAMES` is
+   `<key's name>=<key id>` for `applications` and `list`, with a space between.
+   `tools/pkg_sign.py` in Kore prints a key's id. `AWS_REGION` is a variable of the
+   whole repository.
 
 10. **The ceremony** (`res/PKG_DISTRIBUTION.md` §4.2 in Kore). The root keys say
     what each of the three keys may sign. `applications.chain`, `list.chain` and
